@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oakshire County Railway Map</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#f7f5f0;--fg:#1a3a2a;--card:#fffdf8;--card-fg:#0f2518;--border:#d4cfc4;--muted:#8a9488;--accent:#2d6b45;--gold:#b8952a;--stn-fill:#fffdf8;--stn-stroke:#1a3a2a;--search-bg:#fffdf8;--shadow:0 4px 24px rgba(26,58,42,0.1);--panel-w:380px}
+.dark{--bg:#0c1a12;--fg:#e8e4d8;--card:#152a1e;--card-fg:#f0ece0;--border:#2a4a38;--muted:#6a7a6e;--accent:#4a9b68;--gold:#d4aa32;--stn-fill:#152a1e;--stn-stroke:#e8e4d8;--search-bg:#152a1e;--shadow:0 4px 24px rgba(0,0,0,0.4)}
+body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);height:100vh;overflow:hidden;display:flex;flex-direction:column}
+.toolbar{display:flex;align-items:center;gap:8px;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--border);z-index:20}
+.toolbar h1{font-size:16px;font-weight:700;margin-right:auto}
+.toolbar button,.toolbar input{border:1px solid var(--border);background:var(--search-bg);color:var(--fg);border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+.toolbar button:hover{background:var(--accent);color:#fffdf8;border-color:var(--accent)}
+.toolbar input{width:200px;outline:none}
+.toolbar input:focus{border-color:var(--accent)}
+.map-wrap{flex:1;position:relative;overflow:hidden;cursor:grab}
+.map-wrap:active{cursor:grabbing}
+svg{position:absolute;top:0;left:0}
+.stn-fill{fill:var(--stn-fill);stroke:var(--stn-stroke)}
+.stn-inner{fill:var(--stn-stroke)}
+.stn-stroke{stroke:var(--stn-stroke)}
+.stn-label{fill:var(--fg)}
+.station:hover .stn-fill{filter:brightness(0.9)}
+.zoom-ctrl{position:absolute;bottom:16px;right:16px;display:flex;flex-direction:column;gap:4px;z-index:10}
+.zoom-ctrl button{width:36px;height:36px;border:1px solid var(--border);background:var(--card);color:var(--fg);border-radius:8px;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.zoom-ctrl button:hover{background:var(--accent);color:#fffdf8}
+
+/* Panel */
+#panel{display:none;position:fixed;top:0;right:0;width:var(--panel-w);max-width:92vw;height:100vh;background:var(--card);box-shadow:-4px 0 30px rgba(0,0,0,0.2);overflow-y:auto;z-index:30;transition:transform 0.2s}
+#panel.open{display:block}
+.panel-inner{padding:24px}
+.panel-close{position:absolute;top:12px;right:14px;background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted);width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.panel-close:hover{background:var(--border);color:var(--fg)}
+.panel-header{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.panel-header h2{font-size:20px;font-weight:700}
+.panel-code{font-family:monospace;color:var(--muted);font-size:13px;margin-bottom:8px}
+.panel-type{display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:600;background:var(--accent);color:#fff;margin-bottom:12px}
+.section{margin-top:16px;border-top:1px solid var(--border);padding-top:12px}
+.section h3{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px}
+.info-row{display:flex;justify-content:space-between;padding:4px 0;font-size:13px}
+.info-label{color:var(--muted)}
+.badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;color:#fff;margin:2px}
+.facility{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;background:var(--bg);border-radius:8px;font-size:12px;margin:3px;border:1px solid var(--border)}
+.board{margin-top:8px}
+.board-row{display:grid;grid-template-columns:52px 1fr 60px 40px 76px;gap:4px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12px;align-items:center}
+.board-header{font-weight:700;color:var(--muted);font-size:10px;text-transform:uppercase;border-bottom:2px solid var(--border)}
+.board-time{font-family:monospace;font-weight:700;font-size:13px}
+.status-on-time{color:#16a34a;font-weight:600}.status-delayed{color:#d97706;font-weight:600}.status-cancelled{color:#dc2626;font-weight:600;text-decoration:line-through}.status-boarding{color:var(--accent);font-weight:600;animation:pulse 1.5s ease infinite}.status-departed{color:var(--muted)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+.tab-bar{display:flex;gap:0;border-bottom:2px solid var(--border);margin-bottom:12px}
+.tab-btn{flex:1;padding:8px;text-align:center;font-size:12px;font-weight:600;background:none;border:none;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-btn:hover{color:var(--fg)}
+.tab-content{display:none}.tab-content.active{display:block}
+
+/* Accessibility icons */
+.acc-icon{font-size:16px;display:inline-block;margin:2px}
+
+/* Search results */
+#search-results{position:absolute;top:52px;left:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);max-height:300px;overflow-y:auto;width:240px;z-index:25;display:none}
+#search-results.open{display:block}
+.search-item{padding:8px 14px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--border)}
+.search-item:hover{background:var(--accent);color:#fffdf8}
+.search-item:last-child{border-bottom:none}
+.search-item small{display:block;font-size:10px;color:var(--muted)}
+.search-item:hover small{color:rgba(255,255,255,0.8)}
+
+@media(max-width:640px){
+  :root{--panel-w:100vw}
+  .toolbar input{width:120px}
+}
+</style>
+</head><body>
+<div class="toolbar">
+  <div style="width:28px;height:28px;border-radius:6px;background:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0"><span style="color:#fffdf8;font-size:8px;font-weight:900;letter-spacing:-0.5px">OCR</span></div>
+  <h1>Oakshire County Railway</h1>
+  <input type="text" id="search" placeholder="Search stations..." oninput="doSearch(this.value)" onfocus="doSearch(this.value)" autocomplete="off"/>
+  <button onclick="toggleDark()" id="theme-btn" title="Toggle dark mode">&#9790;</button>
+</div>
+<div id="search-results"></div>
+<div class="map-wrap" id="map-wrap">
+  <svg id="map-svg" viewBox="120 0 3570 1470" width="3570" height="1470" xmlns="http://www.w3.org/2000/svg">
+    <path d="M200,200 L500,80 L740,80 L980,80 L1220,80 L1490,80" stroke="#2563eb" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"  class="line" data-id="v0g8otfb"><title>Airport Express</title></path>
+<path d="M890,540 L410,510 L560,390 L260,330 L200,200 L500,80 L740,80 L980,80 L1220,80 L1490,80" stroke="#dc2626" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"  class="line" data-id="1t8gp5lu"><title>Picadilie</title></path>
+<path d="M560,390 L740,360 L950,330 L1190,310 L1400,370 L1340,490 L1070,550 L890,540" stroke="#16a34a" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"  class="line" data-id="lhimz3wq"><title>Nex</title></path>
+<path d="M560,390 L740,360 L950,330 L1190,310 L1400,370 L1340,250 L1190,190 L860,170 L620,170 L440,200 L200,200" stroke="#f59e0b" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"  class="line" data-id="yevpklu7"><title>Hiltog</title></path>
+<path d="M200,200 L560,390 L1340,490 L2000,830 L2450,1070 L3530,1310" stroke="#7c3aed" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"  class="line" data-id="u878m1w9"><title>Express</title></path>
+    <g class="station" data-id="vpedfret" onclick="showStation('vpedfret')" style="cursor:pointer"><circle cx="200" cy="200" r="14" class="stn-fill" stroke-width="3.5"/><circle cx="200" cy="200" r="5.6000000000000005" class="stn-inner"/><text x="200" y="230" text-anchor="middle" font-size="12" font-weight="700" class="stn-label">Oakshire Central</text></g>
+<g class="station" data-id="w9uy92m3" onclick="showStation('w9uy92m3')" style="cursor:pointer"><circle cx="500" cy="80" r="10" class="stn-fill" stroke-width="2.5"/><text x="500" y="106" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Oakshire Airport Terminal 1</text></g>
+<g class="station" data-id="q5en9ckn" onclick="showStation('q5en9ckn')" style="cursor:pointer"><circle cx="740" cy="80" r="10" class="stn-fill" stroke-width="2.5"/><text x="740" y="106" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Oakshire Airport Terminal 2</text></g>
+<g class="station" data-id="avvdi7ru" onclick="showStation('avvdi7ru')" style="cursor:pointer"><circle cx="980" cy="80" r="10" class="stn-fill" stroke-width="2.5"/><text x="980" y="106" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Oakshire Airport Terminal 3</text></g>
+<g class="station" data-id="l6930arm" onclick="showStation('l6930arm')" style="cursor:pointer"><circle cx="1220" cy="80" r="10" class="stn-fill" stroke-width="2.5"/><text x="1220" y="106" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Oakshire Airport Terminal 4</text></g>
+<g class="station" data-id="qswmxacm" onclick="showStation('qswmxacm')" style="cursor:pointer"><circle cx="1490" cy="80" r="10" class="stn-fill" stroke-width="2.5"/><text x="1490" y="106" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Oakshire Airport Terminal 5</text></g>
+<g class="station" data-id="myl85hoc" onclick="showStation('myl85hoc')" style="cursor:pointer"><circle cx="890" cy="540" r="10" class="stn-fill" stroke-width="2.5"/><text x="890" y="566" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">West Lock</text></g>
+<g class="station" data-id="tloeq84z" onclick="showStation('tloeq84z')" style="cursor:pointer"><circle cx="410" cy="510" r="10" class="stn-fill" stroke-width="2.5"/><text x="410" y="536" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Sufhault</text></g>
+<g class="station" data-id="ya1qlhlc" onclick="showStation('ya1qlhlc')" style="cursor:pointer"><circle cx="560" cy="390" r="14" class="stn-fill" stroke-width="3.5"/><circle cx="560" cy="390" r="5.6000000000000005" class="stn-inner"/><text x="560" y="420" text-anchor="middle" font-size="12" font-weight="700" class="stn-label">Newsbury Road</text></g>
+<g class="station" data-id="jadq39ey" onclick="showStation('jadq39ey')" style="cursor:pointer"><circle cx="260" cy="330" r="10" class="stn-fill" stroke-width="2.5"/><text x="260" y="356" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Regness Park</text></g>
+<g class="station" data-id="j2rp839j" onclick="showStation('j2rp839j')" style="cursor:pointer"><circle cx="740" cy="360" r="10" class="stn-fill" stroke-width="2.5"/><text x="740" y="386" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Harrow Street</text></g>
+<g class="station" data-id="eve5xgcd" onclick="showStation('eve5xgcd')" style="cursor:pointer"><circle cx="950" cy="330" r="10" class="stn-fill" stroke-width="2.5"/><text x="950" y="356" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Haglow South</text></g>
+<g class="station" data-id="q4uoeweb" onclick="showStation('q4uoeweb')" style="cursor:pointer"><circle cx="1190" cy="310" r="10" class="stn-fill" stroke-width="2.5"/><text x="1190" y="336" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Haglow</text></g>
+<g class="station" data-id="ys06807t" onclick="showStation('ys06807t')" style="cursor:pointer"><circle cx="1400" cy="370" r="10" class="stn-fill" stroke-width="2.5"/><text x="1400" y="396" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Soven</text></g>
+<g class="station" data-id="ebx4d6t7" onclick="showStation('ebx4d6t7')" style="cursor:pointer"><circle cx="1340" cy="490" r="10" class="stn-fill" stroke-width="2.5"/><text x="1340" y="516" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Alex Grove</text></g>
+<g class="station" data-id="ii7ymh0g" onclick="showStation('ii7ymh0g')" style="cursor:pointer"><circle cx="1070" cy="550" r="10" class="stn-fill" stroke-width="2.5"/><text x="1070" y="576" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Pendrick Road</text></g>
+<g class="station" data-id="efx29lji" onclick="showStation('efx29lji')" style="cursor:pointer"><circle cx="1340" cy="250" r="10" class="stn-fill" stroke-width="2.5"/><text x="1340" y="276" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Picad</text></g>
+<g class="station" data-id="q7xasgab" onclick="showStation('q7xasgab')" style="cursor:pointer"><circle cx="1190" cy="190" r="10" class="stn-fill" stroke-width="2.5"/><text x="1190" y="216" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Slock Swuare</text></g>
+<g class="station" data-id="5p2ysglj" onclick="showStation('5p2ysglj')" style="cursor:pointer"><circle cx="860" cy="170" r="10" class="stn-fill" stroke-width="2.5"/><text x="860" y="196" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Frant Castle</text></g>
+<g class="station" data-id="crt8aqw2" onclick="showStation('crt8aqw2')" style="cursor:pointer"><circle cx="620" cy="170" r="10" class="stn-fill" stroke-width="2.5"/><text x="620" y="196" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Nutlan</text></g>
+<g class="station" data-id="8bb1hcss" onclick="showStation('8bb1hcss')" style="cursor:pointer"><circle cx="440" cy="200" r="10" class="stn-fill" stroke-width="2.5"/><text x="440" y="226" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Oakshire North</text></g>
+<g class="station" data-id="j8qvcdsx" onclick="showStation('j8qvcdsx')" style="cursor:pointer"><circle cx="2000" cy="830" r="10" class="stn-fill" stroke-width="2.5"/><text x="2000" y="856" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Chapnem</text></g>
+<g class="station" data-id="ovplsugu" onclick="showStation('ovplsugu')" style="cursor:pointer"><circle cx="2450" cy="1070" r="10" class="stn-fill" stroke-width="2.5"/><text x="2450" y="1096" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Bury &amp; Hablington</text></g>
+<g class="station" data-id="kupkgouj" onclick="showStation('kupkgouj')" style="cursor:pointer"><circle cx="3530" cy="1310" r="10" class="stn-fill" stroke-width="2.5"/><text x="3530" y="1336" text-anchor="middle" font-size="12" font-weight="500" class="stn-label">Ligton</text></g>
+  </svg>
+  <div class="zoom-ctrl">
+    <button onclick="zoomMap(1.3)" title="Zoom in">+</button>
+    <button onclick="zoomMap(0.77)" title="Zoom out">&minus;</button>
+    <button onclick="resetView()" title="Reset view" style="font-size:13px">&#8634;</button>
+  </div>
+</div>
+<div id="panel">
+  <button class="panel-close" onclick="closePanel()">&times;</button>
+  <div class="panel-inner" id="panel-content"></div>
+</div>
+<script>
+var stations=[{"id":"vpedfret","name":"Oakshire Central","code":"CEN","type":"major","x":200,"y":200,"platforms":18,"notes":"","description":"","address":"","zone":"0","operator":"OakRail","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Airport Express","color":"#2563eb","abbreviation":"APE"},{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"},{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"},{"name":"Express","color":"#7c3aed","abbreviation":"EXP"}],"departures":[],"arrivals":[]},{"id":"w9uy92m3","name":"Oakshire Airport Terminal 1","code":"AT1","type":"standard","x":500,"y":80,"platforms":4,"notes":"","description":"","address":"","zone":"","operator":"Airport Express","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Airport Express","color":"#2563eb","abbreviation":"APE"},{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"}],"departures":[],"arrivals":[]},{"id":"q5en9ckn","name":"Oakshire Airport Terminal 2","code":"AT2","type":"standard","x":740,"y":80,"platforms":4,"notes":"","description":"","address":"","zone":"","operator":"Airport Express","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Airport Express","color":"#2563eb","abbreviation":"APE"},{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"}],"departures":[],"arrivals":[]},{"id":"avvdi7ru","name":"Oakshire Airport Terminal 3","code":"AT3","type":"standard","x":980,"y":80,"platforms":4,"notes":"","description":"","address":"","zone":"","operator":"Airport Express","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Airport Express","color":"#2563eb","abbreviation":"APE"},{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"}],"departures":[],"arrivals":[]},{"id":"l6930arm","name":"Oakshire Airport Terminal 4","code":"AT4","type":"standard","x":1220,"y":80,"platforms":4,"notes":"","description":"","address":"","zone":"","operator":"Airport Express","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Airport Express","color":"#2563eb","abbreviation":"APE"},{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"}],"departures":[],"arrivals":[]},{"id":"qswmxacm","name":"Oakshire Airport Terminal 5","code":"AT5","type":"standard","x":1490,"y":80,"platforms":4,"notes":"","description":"","address":"","zone":"","operator":"Airport Express","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Airport Express","color":"#2563eb","abbreviation":"APE"},{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"}],"departures":[],"arrivals":[]},{"id":"myl85hoc","name":"West Lock","code":"WES","type":"standard","x":890,"y":540,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"Picadilie","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"},{"name":"Nex","color":"#16a34a","abbreviation":"NEX"}],"departures":[],"arrivals":[]},{"id":"tloeq84z","name":"Sufhault","code":"SUF","type":"standard","x":410,"y":510,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"Picadilie","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"}],"departures":[],"arrivals":[]},{"id":"ya1qlhlc","name":"Newsbury Road","code":"NEW","type":"major","x":560,"y":390,"platforms":6,"notes":"","description":"","address":"","zone":"","operator":"Picadilie","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"},{"name":"Nex","color":"#16a34a","abbreviation":"NEX"},{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"},{"name":"Express","color":"#7c3aed","abbreviation":"EXP"}],"departures":[],"arrivals":[]},{"id":"jadq39ey","name":"Regness Park","code":"REG","type":"standard","x":260,"y":330,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"Picadilie","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Picadilie","color":"#dc2626","abbreviation":"PIC"}],"departures":[],"arrivals":[]},{"id":"j2rp839j","name":"Harrow Street","code":"HAR","type":"standard","x":740,"y":360,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Nex","color":"#16a34a","abbreviation":"NEX"},{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"eve5xgcd","name":"Haglow South","code":"HAG","type":"standard","x":950,"y":330,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Nex","color":"#16a34a","abbreviation":"NEX"},{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"q4uoeweb","name":"Haglow","code":"HAG","type":"standard","x":1190,"y":310,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Nex","color":"#16a34a","abbreviation":"NEX"},{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"ys06807t","name":"Soven","code":"SOV","type":"standard","x":1400,"y":370,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Nex","color":"#16a34a","abbreviation":"NEX"},{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"ebx4d6t7","name":"Alex Grove","code":"ALE","type":"standard","x":1340,"y":490,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Nex","color":"#16a34a","abbreviation":"NEX"},{"name":"Express","color":"#7c3aed","abbreviation":"EXP"}],"departures":[],"arrivals":[]},{"id":"ii7ymh0g","name":"Pendrick Road","code":"PEN","type":"standard","x":1070,"y":550,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Nex","color":"#16a34a","abbreviation":"NEX"}],"departures":[],"arrivals":[]},{"id":"efx29lji","name":"Picad","code":"PIC","type":"standard","x":1340,"y":250,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"q7xasgab","name":"Slock Swuare","code":"SLO","type":"standard","x":1190,"y":190,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"5p2ysglj","name":"Frant Castle","code":"FRA","type":"standard","x":860,"y":170,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"crt8aqw2","name":"Nutlan","code":"NUT","type":"standard","x":620,"y":170,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"8bb1hcss","name":"Oakshire North","code":"OAK","type":"standard","x":440,"y":200,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Hiltog","color":"#f59e0b","abbreviation":"HIL"}],"departures":[],"arrivals":[]},{"id":"j8qvcdsx","name":"Chapnem","code":"CHA","type":"standard","x":2000,"y":830,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Express","color":"#7c3aed","abbreviation":"EXP"}],"departures":[],"arrivals":[]},{"id":"ovplsugu","name":"Bury & Hablington","code":"BUR","type":"standard","x":2450,"y":1070,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Express","color":"#7c3aed","abbreviation":"EXP"}],"departures":[],"arrivals":[]},{"id":"kupkgouj","name":"Ligton","code":"LIG","type":"standard","x":3530,"y":1310,"platforms":2,"notes":"","description":"","address":"","zone":"","operator":"","openingDate":"","underground":false,"announcements":[],"pointsOfInterest":[],"facilities":{"stepFreeAccess":false,"lifts":false,"escalators":false,"toilets":false,"accessibleToilets":false,"parking":false,"cycleParking":false,"taxiRank":false,"busInterchange":false,"tramInterchange":false,"metroInterchange":false,"wifi":false,"waitingRoom":false,"ticketOffice":false,"ticketMachines":false,"foodDrink":false,"atm":false,"shops":false},"facilityList":[],"connectedLines":[{"name":"Express","color":"#7c3aed","abbreviation":"EXP"}],"departures":[],"arrivals":[]}];
+var lines=[{"id":"v0g8otfb","name":"Airport Express","abbreviation":"APE","color":"#2563eb","gradientColor":"","thickness":5,"lineStyle":"solid","visible":true,"operator":"Airport Express","description":"","stationIds":["vpedfret","w9uy92m3","q5en9ckn","avvdi7ru","l6930arm","qswmxacm"]},{"id":"1t8gp5lu","name":"Picadilie","abbreviation":"PIC","color":"#dc2626","gradientColor":"","thickness":5,"lineStyle":"solid","visible":true,"operator":"Picadilie","description":"","stationIds":["myl85hoc","tloeq84z","ya1qlhlc","jadq39ey","vpedfret","w9uy92m3","q5en9ckn","avvdi7ru","l6930arm","qswmxacm"]},{"id":"lhimz3wq","name":"Nex","abbreviation":"NEX","color":"#16a34a","gradientColor":"","thickness":5,"lineStyle":"solid","visible":true,"operator":"Metro","description":"","stationIds":["ya1qlhlc","j2rp839j","eve5xgcd","q4uoeweb","ys06807t","ebx4d6t7","ii7ymh0g","myl85hoc"]},{"id":"yevpklu7","name":"Hiltog","abbreviation":"HIL","color":"#f59e0b","gradientColor":"","thickness":5,"lineStyle":"solid","visible":true,"operator":"Oakshire Railways","description":"","stationIds":["ya1qlhlc","j2rp839j","eve5xgcd","q4uoeweb","ys06807t","efx29lji","q7xasgab","5p2ysglj","crt8aqw2","8bb1hcss","vpedfret"]},{"id":"u878m1w9","name":"Express","abbreviation":"EXP","color":"#7c3aed","gradientColor":"","thickness":5,"lineStyle":"solid","visible":true,"operator":"OakExpress","description":"","stationIds":["vpedfret","ya1qlhlc","ebx4d6t7","j8qvcdsx","ovplsugu","kupkgouj"]}];
+var stationMap={};stations.forEach(function(s){stationMap[s.id]=s});
+var isDark=false;
+var scale=1,tx=0,ty=0,baseVx=120,baseVy=0,baseVw=3570,baseVh=1470;
+var svg=document.getElementById('map-svg');
+var wrap=document.getElementById('map-wrap');
+var dragging=false,lastX=0,lastY=0;
+
+function updateTransform(){
+  var w=baseVw/scale,h=baseVh/scale;
+  var cx=baseVx+baseVw/2-tx/scale,cy=baseVy+baseVh/2-ty/scale;
+  svg.setAttribute('viewBox',(cx-w/2)+' '+(cy-h/2)+' '+w+' '+h);
+}
+function zoomMap(f){scale=Math.max(0.1,Math.min(8,scale*f));updateTransform()}
+function resetView(){scale=1;tx=0;ty=0;updateTransform()}
+
+wrap.addEventListener('mousedown',function(e){dragging=true;lastX=e.clientX;lastY=e.clientY});
+wrap.addEventListener('mousemove',function(e){if(!dragging)return;tx+=e.clientX-lastX;ty+=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;updateTransform()});
+wrap.addEventListener('mouseup',function(){dragging=false});
+wrap.addEventListener('mouseleave',function(){dragging=false});
+wrap.addEventListener('wheel',function(e){e.preventDefault();zoomMap(e.deltaY<0?1.1:0.9)},{passive:false});
+wrap.addEventListener('touchstart',function(e){if(e.touches.length===1){dragging=true;lastX=e.touches[0].clientX;lastY=e.touches[0].clientY}},{passive:true});
+wrap.addEventListener('touchmove',function(e){if(!dragging||e.touches.length!==1)return;tx+=e.touches[0].clientX-lastX;ty+=e.touches[0].clientY-lastY;lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;updateTransform()},{passive:true});
+wrap.addEventListener('touchend',function(){dragging=false});
+
+function toggleDark(){isDark=!isDark;document.body.classList.toggle('dark',isDark);document.getElementById('theme-btn').innerHTML=isDark?'&#9788;':'&#9790;'}
+
+function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+
+function doSearch(q){
+  var el=document.getElementById('search-results');
+  if(!q){el.classList.remove('open');return}
+  var lq=q.toLowerCase();
+  var res=stations.filter(function(s){return s.name.toLowerCase().includes(lq)||s.code.toLowerCase().includes(lq)}).slice(0,10);
+  if(res.length===0){el.classList.remove('open');return}
+  el.innerHTML=res.map(function(s){return '<div class="search-item" onclick="focusStation(\''+s.id+'\')">'+esc(s.name)+'<small>'+s.code+' &middot; '+s.type+'</small></div>'}).join('');
+  el.classList.add('open');
+}
+document.addEventListener('click',function(e){if(!e.target.closest('#search')&&!e.target.closest('#search-results'))document.getElementById('search-results').classList.remove('open')});
+
+function focusStation(id){
+  var s=stationMap[id];if(!s)return;
+  document.getElementById('search-results').classList.remove('open');
+  document.getElementById('search').value='';
+  scale=2;tx=0;ty=0;
+  var w=baseVw/scale,h=baseVh/scale;
+  svg.setAttribute('viewBox',(s.x-w/2)+' '+(s.y-h/2)+' '+w+' '+h);
+  showStation(id);
+}
+
+function closePanel(){document.getElementById('panel').classList.remove('open')}
+
+function showStation(id){
+  var s=stationMap[id];if(!s)return;
+  var p=document.getElementById('panel');
+  var h='<div class="panel-header"><h2>'+esc(s.name)+'</h2></div>';
+  h+='<div class="panel-code">'+esc(s.code)+' &middot; '+s.platforms+' platform'+(s.platforms!==1?'s':'')+'</div>';
+  h+='<span class="panel-type">'+s.type.charAt(0).toUpperCase()+s.type.slice(1)+'</span>';
+
+  // Tabs
+  h+='<div class="tab-bar">';
+  h+='<button class="tab-btn active" onclick="switchTab(this,\'info\')">Info</button>';
+  if(s.departures&&s.departures.length)h+='<button class="tab-btn" onclick="switchTab(this,\'dep\')">Departures</button>';
+  if(s.arrivals&&s.arrivals.length)h+='<button class="tab-btn" onclick="switchTab(this,\'arr\')">Arrivals</button>';
+  h+='<button class="tab-btn" onclick="switchTab(this,\'lines\')">Lines</button>';
+  h+='</div>';
+
+  // Info tab
+  h+='<div class="tab-content active" id="tab-info">';
+  if(s.description)h+='<p style="font-size:13px;color:var(--muted);margin-bottom:8px">'+esc(s.description)+'</p>';
+  h+='<div class="section"><h3>Station Details</h3>';
+  if(s.zone)h+='<div class="info-row"><span class="info-label">Zone</span><span>'+esc(s.zone)+'</span></div>';
+  if(s.operator)h+='<div class="info-row"><span class="info-label">Operator</span><span>'+esc(s.operator)+'</span></div>';
+  if(s.address)h+='<div class="info-row"><span class="info-label">Address</span><span>'+esc(s.address)+'</span></div>';
+  if(s.openingDate)h+='<div class="info-row"><span class="info-label">Opened</span><span>'+esc(s.openingDate)+'</span></div>';
+  h+='<div class="info-row"><span class="info-label">Platforms</span><span>'+s.platforms+'</span></div>';
+  h+='</div>';
+
+  // Facilities
+  if(s.facilityList&&s.facilityList.length){
+    h+='<div class="section"><h3>Facilities &amp; Accessibility</h3><div>';
+    s.facilityList.forEach(function(f){
+      h+='<span class="facility"><span class="acc-icon">'+f.icon+'</span> '+esc(f.label)+'</span>';
+    });
+    h+='</div></div>';
+  }
+  if(s.notes)h+='<div class="section"><h3>Notes</h3><p style="font-size:13px;color:var(--muted)">'+esc(s.notes)+'</p></div>';
+  h+='</div>';
+
+  // Departures tab
+  if(s.departures&&s.departures.length){
+    h+='<div class="tab-content" id="tab-dep"><div class="section"><h3>Departures Board</h3><div class="board">';
+    h+='<div class="board-row board-header"><span>Time</span><span>Destination</span><span>Oper.</span><span>Plat</span><span>Status</span></div>';
+    s.departures.sort(function(a,b){return a.departureTime.localeCompare(b.departureTime)}).forEach(function(d){
+      h+='<div class="board-row"><span class="board-time">'+esc(d.departureTime)+'</span><span>'+esc(d.destination);
+      if(d.callingPoints)h+='<br/><small style="color:var(--muted)">via '+esc(d.callingPoints)+'</small>';
+      h+='</span><span>'+esc(d.operator)+'</span><span style="font-weight:700">'+esc(d.platform)+'</span><span class="status-'+d.status+'">'+d.status.replace(/-/g,' ')+'</span></div>';
+    });
+    h+='</div></div></div>';
+  }
+
+  // Arrivals tab
+  if(s.arrivals&&s.arrivals.length){
+    h+='<div class="tab-content" id="tab-arr"><div class="section"><h3>Arrivals Board</h3><div class="board">';
+    h+='<div class="board-row board-header"><span>Time</span><span>Origin</span><span>Oper.</span><span>Plat</span><span>Status</span></div>';
+    s.arrivals.sort(function(a,b){return a.arrivalTime.localeCompare(b.arrivalTime)}).forEach(function(d){
+      h+='<div class="board-row"><span class="board-time">'+esc(d.arrivalTime)+'</span><span>'+esc(d.origin);
+      if(d.callingPoints)h+='<br/><small style="color:var(--muted)">via '+esc(d.callingPoints)+'</small>';
+      h+='</span><span>'+esc(d.operator)+'</span><span style="font-weight:700">'+esc(d.platform)+'</span><span class="status-'+d.status+'">'+d.status.replace(/-/g,' ')+'</span></div>';
+    });
+    h+='</div></div></div>';
+  }
+
+  // Lines tab
+  h+='<div class="tab-content" id="tab-lines"><div class="section"><h3>Connected Lines</h3>';
+  if(s.connectedLines&&s.connectedLines.length){
+    s.connectedLines.forEach(function(l){h+='<span class="badge" style="background:'+l.color+'">'+esc(l.abbreviation||l.name)+'</span>'});
+  } else { h+='<p style="font-size:13px;color:var(--muted)">No lines connected</p>'; }
+  h+='</div></div>';
+
+  document.getElementById('panel-content').innerHTML=h;
+  p.classList.add('open');
+}
+
+function switchTab(btn,tabId){
+  btn.parentElement.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active')});
+  btn.classList.add('active');
+  var panel=btn.closest('.panel-inner')||document.getElementById('panel-content').parentElement;
+  panel.querySelectorAll('.tab-content').forEach(function(t){t.classList.remove('active')});
+  var el=document.getElementById('tab-'+tabId);
+  if(el)el.classList.add('active');
+}
+</script>
+</body></html>
